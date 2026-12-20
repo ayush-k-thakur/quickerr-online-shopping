@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", sans-serif;
+  --animate-sort-icon: sort-icon 420ms ease-in-out;
+  --animate-filter-reveal: filter-reveal 420ms ease-out both;
+  --animate-heart-add: heart-add 480ms cubic-bezier(.2,.8,.2,1);
+  --animate-heart-remove: heart-remove 320ms ease-out;
+  --animate-bag-added: bag-added 520ms cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes sort-icon {
+  0% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(-14deg) scale(1.14); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes filter-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  @keyframes heart-add {
+    0% { transform: scale(.7); }
+    55% { transform: scale(1.28) rotate(-8deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  @keyframes heart-remove {
+    0% { transform: scale(1); }
+    45% { transform: scale(.72); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes bag-added {
+    0% { opacity: 0; transform: translateY(8px) scale(.9); }
+    55% { opacity: 1; transform: translateY(-2px) scale(1.08); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply m-0 min-w-[320px] min-h-screen overflow-x-hidden bg-[#f7f4ec] text-[#17211b];
+}
+
+button,
+a {
+  @apply [-webkit-tap-highlight-color:transparent];
+}
