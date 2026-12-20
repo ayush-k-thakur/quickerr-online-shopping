@@ -8,8 +8,6 @@ export default function ProductCard({ product, onAdd }) {
   const { isWishlisted, toggleWishlist: toggleWishlistItem } = useShop();
 
   const [variant, setVariant] = useState(product.variants[0]);
-  const [variantOpen, setVariantOpen] = useState(false);
-
   const liked = isWishlisted(product.id);
 
   const [heartMotion, setHeartMotion] = useState("remove");
@@ -53,11 +51,6 @@ export default function ProductCard({ product, onAdd }) {
     bagTimer.current = window.setTimeout(() => {
       setBagAdded(false);
     }, 900);
-  };
-
-  const selectVariant = (option) => {
-    setVariant(option);
-    setVariantOpen(false);
   };
 
   return (

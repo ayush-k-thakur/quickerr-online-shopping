@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   MapPin,
   PackageCheck,
   Sparkles,
+  X,
 } from "lucide-react";
 
 import { useShop } from "../context/ShopContext";
@@ -31,6 +32,86 @@ const banks = [
   "IndusInd Bank",
   "Federal Bank",
 ];
+
+const savedAddresses = [
+  {
+    id: "home",
+    label: "Home",
+    name: "Vivek Sharma",
+    address: "14 Green Park, Near Central Market",
+    city: "Delhi",
+    postcode: "446000",
+    phone: "9800000000",
+  },
+  {
+    id: "work",
+    label: "Work",
+    name: "Vivek Sharma",
+    address: "7 Business Avenue, 3rd Floor",
+    city: "Delhi",
+    postcode: "446000",
+    phone: "9800000000",
+  },
+];
+
+const savedCards = [
+  { id: "visa", brand: "Visa", last4: "4242", expiry: "12/28" },
+  { id: "mastercard", brand: "Mastercard", last4: "4444", expiry: "09/27" },
+];
+
+const upiApps = ["Google Pay", "PhonePe", "Paytm"];
+
+const deliverySlots = [
+  "Today · 6–8 PM",
+  "Tomorrow · 10 AM–12 PM",
+  "Tomorrow · 4–6 PM",
+];
+
+const addressToDetails = ({ name, address, city, postcode, phone }) => ({
+  name,
+  address,
+  city,
+  postcode,
+  phone,
+});
+
+const readLastMethod = () => {
+  try {
+    const stored = localStorage.getItem("quickeee-payment-method");
+    return paymentMethods.some(({ id }) => id === stored) ? stored : "";
+  } catch (error) {
+    console.warn("Unable to read the remembered payment method.", error);
+    return "";
+  }
+};
+
+const detectCardBrand = (number) => {
+  const digits = number.replace(/\D/g, "");
+  if (digits.startsWith("4")) return "Visa";
+
+  const firstTwo = Number(digits.slice(0, 2));
+  const firstFour = Number(digits.slice(0, 4));
+  if (
+    (firstTwo >= 51 && firstTwo <= 55) ||
+    (firstFour >= 2221 && firstFour <= 2720)
+  ) {
+    return "Mastercard";
+  }
+
+  if (/^(60|65|81|82|508)/.test(digits)) return "RuPay";
+  return "Card";
+};
+
+const validExpiry = (expiry) => {
+  if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) return false;
+  const [month, year] = expiry.split("/").map(Number);
+  const now = new Date();
+  const expiryYear = 2000 + year;
+  return (
+    expiryYear > now.getFullYear() ||
+    (expiryYear === now.getFullYear() && month >= now.getMonth() + 1)
+  );
+};
 
 const paymentMethods = [
   { id: "upi", label: "UPI", description: "Instant payment", Icon: Smartphone },
@@ -70,18 +151,28 @@ function SectionHeading({ number, icon: Icon, title, description }) {
 export default function CheckoutScreen({ navigate, onSuccess }) {
   const { bag, total } = useShop();
 
-  const [deliveryDetails, setDeliveryDetails] = useState({
-    name: "",
-    address: "",
-    city: "",
-    postcode: "",
-    phone: "",
-  });
+  const [deliveryDetails, setDeliveryDetails] = useState(() =>
+    addressToDetails(savedAddresses[0]),
+  );
+  const [addressMode, setAddressMode] = useState("saved");
+  const [selectedAddressId, setSelectedAddressId] = useState(
+    savedAddresses[0].id,
+  );
+  const [deliverySlot, setDeliverySlot] = useState(deliverySlots[0]);
 
-  const [method, setMethod] = useState("");
+  const [method, setMethod] = useState(readLastMethod);
   const [upi, setUpi] = useState("");
+  const [upiApp, setUpiApp] = useState("");
   const [bank, setBank] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [touched, setTouched] = useState({});
+  const [cardMode, setCardMode] = useState("saved");
+  const [selectedSavedCard, setSelectedSavedCard] = useState(
+    savedCards[0].id,
+  );
+  const [savedCardCvv, setSavedCardCvv] = useState("");
 
   const [card, setCard] = useState({
     number: "",
@@ -92,23 +183,51 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
 
   const validCard =
     card.number.replace(/\s/g, "").length === 16 &&
-    /^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry) &&
-    card.cvv.length >= 3 &&
+    validExpiry(card.expiry) &&
+    /^\d{3,4}$/.test(card.cvv) &&
     card.name.trim().length > 1;
+  const validSavedCard =
+    !!selectedSavedCard && /^\d{3,4}$/.test(savedCardCvv);
+  const cardBrand = detectCardBrand(card.number);
+  const normalizedUpi = upi.trim().toLowerCase();
+  const isMockFailure = normalizedUpi === "fail@upi";
+  const validUpi =
+    isMockFailure ||
+    (/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(normalizedUpi) && !!upiApp);
 
-  const validDelivery =
-    deliveryDetails.name.trim().length > 1 &&
-    deliveryDetails.address.trim().length > 5 &&
-    deliveryDetails.city.trim().length > 1 &&
-    /^\d{6}$/.test(deliveryDetails.postcode) &&
-    /^\d{10}$/.test(deliveryDetails.phone);
+  const deliveryErrors = {
+    name:
+      deliveryDetails.name.trim().length > 1
+        ? ""
+        : "Enter the recipient's full name.",
+    phone: /^\d{10}$/.test(deliveryDetails.phone)
+      ? ""
+      : "Enter a 10-digit mobile number.",
+    address:
+      deliveryDetails.address.trim().length > 5
+        ? ""
+        : "Enter a complete street address.",
+    city:
+      deliveryDetails.city.trim().length > 1
+        ? ""
+        : "Enter your city.",
+    postcode: /^\d{6}$/.test(deliveryDetails.postcode)
+      ? ""
+      : "Enter a 6-digit postcode.",
+    slot: deliverySlot ? "" : "Choose a delivery slot.",
+  };
+  const validDelivery = Object.values(deliveryErrors).every(
+    (error) => !error,
+  );
 
   const valid =
     validDelivery &&
     (method === "upi"
-      ? /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi)
+      ? validUpi
       : method === "card"
-        ? validCard
+        ? cardMode === "saved"
+          ? validSavedCard
+          : validCard
         : method === "bank"
           ? !!bank
           : method === "cod"
@@ -122,25 +241,88 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
     }));
   };
 
-  const pay = () => {
-    if (!valid || busy || !bag.length) return;
+  const touchDelivery = (field) =>
+    setTouched((current) => ({ ...current, [field]: true }));
 
+  const selectSavedAddress = (address) => {
+    setSelectedAddressId(address.id);
+    setDeliveryDetails(addressToDetails(address));
+    setAddressMode("saved");
+  };
+
+  const addNewAddress = () => {
+    setAddressMode("new");
+    setDeliveryDetails({
+      name: "",
+      address: "",
+      city: "",
+      postcode: "",
+      phone: "",
+    });
+  };
+
+  useEffect(() => {
+    if (!bag.length) navigate("bag");
+  }, [bag.length, navigate]);
+
+  useEffect(() => {
+    try {
+      if (method) {
+        localStorage.setItem("quickeee-payment-method", method);
+      }
+    } catch (error) {
+      console.warn("Unable to remember the payment method.", error);
+    }
+  }, [method]);
+
+  useEffect(() => {
+    if (!paymentError) return undefined;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setPaymentError("");
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [paymentError]);
+
+  if (!bag.length) return null;
+
+  const pay = (isRetry = false) => {
+    if (!valid || busyRef.current || !bag.length) return;
+
+    setPaymentError("");
+    busyRef.current = true;
     setBusy(true);
 
     setTimeout(() => {
+      busyRef.current = false;
       setBusy(false);
 
-      if (method === "upi" && upi.toLowerCase() === "fail@upi") {
-        window.alert("Payment failed. Please check your UPI ID and retry.");
+      if (
+        method === "upi" &&
+        normalizedUpi === "fail@upi" &&
+        !isRetry
+      ) {
+        setPaymentError(
+          "The demo payment for fail@upi failed. Retry to complete it.",
+        );
         return;
       }
 
       onSuccess({
         method:
           method === "upi"
-            ? `UPI · ${upi}`
+            ? upiApp
+              ? `UPI · ${upiApp} · ${upi}`
+              : `UPI · ${upi}`
             : method === "card"
-              ? `Card ending ${card.number.slice(-4)}`
+              ? cardMode === "saved"
+                ? `Card ending ${
+                    savedCards.find(({ id }) => id === selectedSavedCard)
+                      ?.last4
+                  }`
+                : `Card ending ${card.number.slice(-4)}`
               : method === "bank"
                 ? `Net banking · ${bank}`
                 : "Cash on delivery",
@@ -197,10 +379,93 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
               description="Your things deserve a good landing."
             />
 
+            {addressMode === "saved" && (
+              <div className="mb-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <span className="text-[9px] font-extrabold tracking-[1.2px] text-[#1d4b36]">
+                      SAVED ADDRESS · {savedAddresses.find(
+                        ({ id }) => id === selectedAddressId,
+                      )?.label.toUpperCase()}
+                    </span>
+                    <p className="mt-2 text-sm font-bold text-[#17211b]">
+                      {deliveryDetails.name}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-[#66736b]">
+                      {deliveryDetails.address}
+                      <br />
+                      {deliveryDetails.city} · {deliveryDetails.postcode}
+                      <br />
+                      {deliveryDetails.phone}
+                    </p>
+                  </div>
+                  <Check
+                    size={18}
+                    className="shrink-0 rounded-full bg-[#1d4b36] p-1 text-white"
+                  />
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddressMode("choose")}
+                    className="min-h-9 rounded-full border border-[#1d4b36] px-4 text-[10px] font-bold text-[#1d4b36]"
+                  >
+                    Change address
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addNewAddress}
+                    className="min-h-9 rounded-full border border-[#d3dacb] px-4 text-[10px] font-bold text-[#66736b]"
+                  >
+                    Add new address
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {addressMode === "choose" && (
+              <div className="mb-5 grid gap-3">
+                {savedAddresses.map((address) => (
+                  <button
+                    key={address.id}
+                    type="button"
+                    aria-pressed={selectedAddressId === address.id}
+                    onClick={() => selectSavedAddress(address)}
+                    className={`rounded-xl border p-4 text-left ${
+                      selectedAddressId === address.id
+                        ? "border-[#1d4b36] bg-[#edf2e3]"
+                        : "border-[#deded0] bg-[#fffefa]"
+                    }`}
+                  >
+                    <span className="text-[9px] font-extrabold tracking-[1.2px] text-[#1d4b36]">
+                      {address.label.toUpperCase()}
+                    </span>
+                    <span className="mt-2 block text-sm font-bold">
+                      {address.name}
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-[#66736b]">
+                      {address.address}, {address.city} · {address.postcode}
+                    </span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={addNewAddress}
+                  className="min-h-10 rounded-xl border border-dashed border-[#9cab96] text-xs font-bold text-[#1d4b36]"
+                >
+                  + Add a new address
+                </button>
+              </div>
+            )}
+
+            {addressMode === "new" && (
             <form
               className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2"
               autoComplete="off"
-              onSubmit={(event) => event.preventDefault()}
+              onSubmit={(event) => {
+                event.preventDefault();
+                pay();
+              }}
             >
               <label className={labelClass}>
                 RECIPIENT NAME
@@ -210,8 +475,20 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   autoComplete="off"
                   value={deliveryDetails.name}
                   onChange={(e) => updateDelivery("name", e.target.value)}
+                  onBlur={() => touchDelivery("name")}
+                  aria-invalid={touched.name && !!deliveryErrors.name}
+                  aria-describedby={touched.name ? "recipient-name-error" : undefined}
                   placeholder="Your full name"
                 />
+                {touched.name && deliveryErrors.name && (
+                  <small
+                    id="recipient-name-error"
+                    role="alert"
+                    className="mt-2 block text-[10px] text-[#b6432d]"
+                  >
+                    {deliveryErrors.name}
+                  </small>
+                )}
               </label>
 
               <label className={labelClass}>
@@ -229,8 +506,20 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                       e.target.value.replace(/\D/g, "").slice(0, 10)
                     )
                   }
+                  onBlur={() => touchDelivery("phone")}
+                  aria-invalid={touched.phone && !!deliveryErrors.phone}
+                  aria-describedby={touched.phone ? "phone-error" : undefined}
                   placeholder="10-digit mobile number"
                 />
+                {touched.phone && deliveryErrors.phone && (
+                  <small
+                    id="phone-error"
+                    role="alert"
+                    className="mt-2 block text-[10px] text-[#b6432d]"
+                  >
+                    {deliveryErrors.phone}
+                  </small>
+                )}
               </label>
 
               <label className={`${labelClass} sm:col-span-2`}>
@@ -241,8 +530,22 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   autoComplete="off"
                   value={deliveryDetails.address}
                   onChange={(e) => updateDelivery("address", e.target.value)}
+                  onBlur={() => touchDelivery("address")}
+                  aria-invalid={touched.address && !!deliveryErrors.address}
+                  aria-describedby={
+                    touched.address ? "street-address-error" : undefined
+                  }
                   placeholder="House number, street and area"
                 />
+                {touched.address && deliveryErrors.address && (
+                  <small
+                    id="street-address-error"
+                    role="alert"
+                    className="mt-2 block text-[10px] text-[#b6432d]"
+                  >
+                    {deliveryErrors.address}
+                  </small>
+                )}
               </label>
 
               <label className={labelClass}>
@@ -253,8 +556,20 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   autoComplete="off"
                   value={deliveryDetails.city}
                   onChange={(e) => updateDelivery("city", e.target.value)}
+                  onBlur={() => touchDelivery("city")}
+                  aria-invalid={touched.city && !!deliveryErrors.city}
+                  aria-describedby={touched.city ? "city-error" : undefined}
                   placeholder="Enter your city"
                 />
+                {touched.city && deliveryErrors.city && (
+                  <small
+                    id="city-error"
+                    role="alert"
+                    className="mt-2 block text-[10px] text-[#b6432d]"
+                  >
+                    {deliveryErrors.city}
+                  </small>
+                )}
               </label>
 
               <label className={labelClass}>
@@ -272,10 +587,68 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                       e.target.value.replace(/\D/g, "").slice(0, 6)
                     )
                   }
+                  onBlur={() => touchDelivery("postcode")}
+                  aria-invalid={
+                    touched.postcode && !!deliveryErrors.postcode
+                  }
+                  aria-describedby={
+                    touched.postcode ? "postcode-error" : undefined
+                  }
                   placeholder="6-digit postcode"
                 />
+                {touched.postcode && deliveryErrors.postcode && (
+                  <small
+                    id="postcode-error"
+                    role="alert"
+                    className="mt-2 block text-[10px] text-[#b6432d]"
+                  >
+                    {deliveryErrors.postcode}
+                  </small>
+                )}
               </label>
+              <button type="submit" className="sr-only">
+                Continue with checkout
+              </button>
             </form>
+            )}
+
+            <div className="mt-5 border-t border-[#e5e2d8] pt-5">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <span className="text-[10px] font-extrabold tracking-[1.2px] text-[#66736b]">
+                  DELIVERY SLOT
+                </span>
+                {deliverySlot && (
+                  <span className="text-[10px] font-bold text-[#1d4b36]">
+                    Selected
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {deliverySlots.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={deliverySlot === slot}
+                    onClick={() => {
+                      setDeliverySlot(slot);
+                      touchDelivery("slot");
+                    }}
+                    className={`min-h-12 rounded-xl border px-3 py-2 text-left text-[10px] font-bold ${
+                      deliverySlot === slot
+                        ? "border-[#1d4b36] bg-[#1d4b36] text-white"
+                        : "border-[#deded0] bg-[#fffefa] text-[#66736b]"
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+              {touched.slot && deliveryErrors.slot && (
+                <small role="alert" className="mt-2 block text-[10px] text-[#b6432d]">
+                  {deliveryErrors.slot}
+                </small>
+              )}
+            </div>
           </section>
 
           {/* Payment methods */}
@@ -295,7 +668,10 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setMethod(id)}
+                    onClick={() => {
+                      setPaymentError("");
+                      setMethod(id);
+                    }}
                     aria-pressed={selected}
                     className={`group relative flex min-h-[112px] cursor-pointer flex-col items-start rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-4 ${
                       selected
@@ -338,8 +714,27 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
             {/* UPI */}
             {method === "upi" && (
               <div className="mt-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:p-5">
+                <span className={labelClass}>CHOOSE YOUR UPI APP</span>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {upiApps.map((app) => (
+                    <button
+                      key={app}
+                      type="button"
+                      aria-pressed={upiApp === app}
+                      onClick={() => setUpiApp(app)}
+                      className={`min-h-12 rounded-xl border px-2 text-[10px] font-bold ${
+                        upiApp === app
+                          ? "border-[#1d4b36] bg-[#1d4b36] text-white"
+                          : "border-[#deded0] bg-[#fffefa] text-[#66736b]"
+                      }`}
+                    >
+                      {app}
+                    </button>
+                  ))}
+                </div>
+
                 <label className={labelClass} htmlFor="upi-id">
-                  ENTER YOUR UPI ID
+                  <span className="mt-5 block">ENTER YOUR UPI ID</span>
                 </label>
 
                 <input
@@ -347,7 +742,11 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   className={inputClass}
                   autoComplete="off"
                   value={upi}
-                  onChange={(e) => setUpi(e.target.value)}
+                  onChange={(e) => {
+                    setUpi(e.target.value);
+                    setPaymentError("");
+                  }}
+                  aria-invalid={!!upi && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi)}
                   placeholder="name@bank"
                 />
 
@@ -357,8 +756,14 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                   </small>
                 )}
 
+                {!upiApp && !isMockFailure && (
+                  <small className="mt-2 block text-[10px] text-[#b6432d]">
+                    Choose a UPI app to continue.
+                  </small>
+                )}
+
                 <p className="mt-2 text-[10px] text-[#7c8877]">
-                  Demo only. Try fail@upi to preview the retry state.
+                  Demo only. fail@upi fails once; retry completes the payment.
                 </p>
               </div>
             )}
@@ -366,93 +771,179 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
             {/* Card */}
             {method === "card" && (
               <div className="mt-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:p-5">
-                <div className="mb-5 flex items-center justify-between">
-                  <span className={labelClass}>CARD INFORMATION</span>
-                  <CreditCard size={19} className="text-[#1d4b36]" />
-                </div>
+                {cardMode === "saved" ? (
+                  <>
+                    <span className={labelClass}>SAVED CARDS</span>
+                    <div className="mt-3 grid gap-2">
+                      {savedCards.map((savedCard) => (
+                        <button
+                          key={savedCard.id}
+                          type="button"
+                          aria-pressed={selectedSavedCard === savedCard.id}
+                          onClick={() => setSelectedSavedCard(savedCard.id)}
+                          className={`flex min-h-14 items-center justify-between rounded-xl border px-4 text-left ${
+                            selectedSavedCard === savedCard.id
+                              ? "border-[#1d4b36] bg-[#e8efd9]"
+                              : "border-[#deded0] bg-[#fffefa]"
+                          }`}
+                        >
+                          <span>
+                            <b className="block text-xs text-[#17211b]">
+                              {savedCard.brand} •••• {savedCard.last4}
+                            </b>
+                            <small className="mt-1 block text-[10px] text-[#66736b]">
+                              Expires {savedCard.expiry}
+                            </small>
+                          </span>
+                          {selectedSavedCard === savedCard.id && (
+                            <Check size={16} className="text-[#1d4b36]" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
 
-                <label className={labelClass} htmlFor="card-number">
-                  CARD NUMBER
-                </label>
-
-                <input
-                  id="card-number"
-                  className={inputClass}
-                  inputMode="numeric"
-                  placeholder="1234 5678 9012 3456"
-                  value={card.number}
-                  onChange={(e) =>
-                    setCard({
-                      ...card,
-                      number: e.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 16)
-                        .replace(/(.{4})/g, "$1 ")
-                        .trim(),
-                    })
-                  }
-                />
-
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className={labelClass} htmlFor="expiry">
-                      EXPIRY DATE
+                    <label className={`${labelClass} mt-4`} htmlFor="saved-card-cvv">
+                      CVV FOR SELECTED CARD
                     </label>
                     <input
-                      id="expiry"
-                      className={inputClass}
-                      placeholder="MM/YY"
-                      value={card.expiry}
-                      onChange={(e) =>
-                        setCard({
-                          ...card,
-                          expiry: e.target.value
-                            .replace(/\D/g, "")
-                            .slice(0, 4)
-                            .replace(/(\d{2})(\d)/, "$1/$2"),
-                        })
-                      }
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass} htmlFor="cvv">
-                      CVV
-                    </label>
-                    <input
-                      id="cvv"
+                      id="saved-card-cvv"
                       className={inputClass}
                       type="password"
                       inputMode="numeric"
                       maxLength="4"
+                      value={savedCardCvv}
+                      onChange={(e) =>
+                        setSavedCardCvv(
+                          e.target.value.replace(/\D/g, "").slice(0, 4),
+                        )
+                      }
                       placeholder="•••"
-                      value={card.cvv}
+                    />
+                    {savedCardCvv && !/^\d{3,4}$/.test(savedCardCvv) && (
+                      <small role="alert" className="mt-2 block text-[10px] text-[#b6432d]">
+                        Enter a valid 3 or 4-digit CVV.
+                      </small>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCardMode("new")}
+                      className="mt-4 text-[10px] font-bold text-[#1d4b36] underline"
+                    >
+                      Use a new card
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="mb-5 flex items-center justify-between">
+                      <span className={labelClass}>NEW CARD INFORMATION</span>
+                      <span className="text-[10px] font-bold text-[#1d4b36]">
+                        {cardBrand}
+                      </span>
+                    </div>
+
+                    <label className={labelClass} htmlFor="card-number">
+                      CARD NUMBER
+                    </label>
+                    <input
+                      id="card-number"
+                      className={inputClass}
+                      inputMode="numeric"
+                      placeholder="1234 5678 9012 3456"
+                      value={card.number}
                       onChange={(e) =>
                         setCard({
                           ...card,
-                          cvv: e.target.value.replace(/\D/g, "").slice(0, 4),
+                          number: e.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 16)
+                            .replace(/(.{4})/g, "$1 ")
+                            .trim(),
                         })
                       }
                     />
-                  </div>
-                </div>
+                    {card.number &&
+                      card.number.replace(/\s/g, "").length !== 16 && (
+                        <small role="alert" className="mt-2 block text-[10px] text-[#b6432d]">
+                          Enter a 16-digit card number.
+                        </small>
+                      )}
 
-                <label className={`${labelClass} mt-4 block`} htmlFor="card-name">
-                  NAME ON CARD
-                </label>
-                <input
-                  id="card-name"
-                  className={inputClass}
-                  placeholder="As printed on card"
-                  value={card.name}
-                  onChange={(e) =>
-                    setCard({ ...card, name: e.target.value })
-                  }
-                />
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelClass} htmlFor="expiry">
+                          EXPIRY DATE
+                        </label>
+                        <input
+                          id="expiry"
+                          className={inputClass}
+                          placeholder="MM/YY"
+                          value={card.expiry}
+                          onChange={(e) =>
+                            setCard({
+                              ...card,
+                              expiry: e.target.value
+                                .replace(/\D/g, "")
+                                .slice(0, 4)
+                                .replace(/(\d{2})(\d)/, "$1/$2"),
+                            })
+                          }
+                        />
+                        {card.expiry && !validExpiry(card.expiry) && (
+                          <small role="alert" className="mt-2 block text-[10px] text-[#b6432d]">
+                            Enter a valid future date.
+                          </small>
+                        )}
+                      </div>
 
-                <p className="mt-3 text-[10px] text-[#7c8877]">
-                  Demo only. Please don't enter real card details.
-                </p>
+                      <div>
+                        <label className={labelClass} htmlFor="cvv">
+                          CVV
+                        </label>
+                        <input
+                          id="cvv"
+                          className={inputClass}
+                          type="password"
+                          inputMode="numeric"
+                          maxLength="4"
+                          placeholder="•••"
+                          value={card.cvv}
+                          onChange={(e) =>
+                            setCard({
+                              ...card,
+                              cvv: e.target.value
+                                .replace(/\D/g, "")
+                                .slice(0, 4),
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <label className={`${labelClass} mt-4 block`} htmlFor="card-name">
+                      NAME ON CARD
+                    </label>
+                    <input
+                      id="card-name"
+                      className={inputClass}
+                      placeholder="As printed on card"
+                      value={card.name}
+                      onChange={(e) =>
+                        setCard({ ...card, name: e.target.value })
+                      }
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setCardMode("saved")}
+                      className="mt-4 text-[10px] font-bold text-[#1d4b36] underline"
+                    >
+                      Use a saved card
+                    </button>
+                    <p className="mt-3 text-[10px] text-[#7c8877]">
+                      Demo only. Please don't enter real card details.
+                    </p>
+                  </>
+                )}
               </div>
             )}
 
@@ -529,7 +1020,7 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
         </div>
 
         {/* Right column: order summary */}
-        <aside className="min-w-0 lg:sticky lg:top-24">
+        <aside className="hidden min-w-0 lg:block lg:sticky lg:top-24">
           <div className="overflow-hidden rounded-2xl border border-[#deded0] bg-gradient-to-br from-[#fffefa] to-[#f3f3e9] p-4 shadow-[0_8px_30px_rgba(29,75,54,0.05)] sm:p-5">
             <div className="mb-5 flex items-center justify-between border-b border-[#e5e2d8] pb-4">
               <div>
@@ -595,7 +1086,7 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
             <Button
               className="mt-2 w-full cursor-pointer"
               disabled={!valid || busy || !bag.length}
-              onClick={pay}
+              onClick={() => pay(false)}
             >
               {busy ? (
                 "Securing your order…"
@@ -625,6 +1116,87 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
           </div>
         </aside>
       </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#deded0] bg-[#fffefa]/95 px-4 py-3 shadow-[0_-12px_35px_rgba(31,45,36,.12)] backdrop-blur-lg lg:hidden">
+        <div className="mx-auto flex max-w-[1240px] items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <span className="block text-[9px] font-extrabold tracking-[1.2px] text-[#66736b]">
+              FINAL AMOUNT
+            </span>
+            <b className="mt-0.5 block text-lg text-[#1d4b36]">
+              {money(total)}
+            </b>
+          </div>
+          <Button
+            className="shrink-0 cursor-pointer"
+            disabled={!valid || busy || !bag.length}
+            onClick={() => pay(false)}
+          >
+            {busy ? "Processing…" : `Pay ${money(total)} securely`}
+          </Button>
+        </div>
+      </div>
+
+      {paymentError && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#17211b]/65 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPaymentError("");
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-failure-title"
+            aria-describedby="payment-failure-description"
+            className="w-full max-w-[430px] rounded-[24px] border border-white/30 bg-[#fffefa] p-6 text-center shadow-[0_25px_100px_rgba(0,0,0,.28)] sm:p-8"
+          >
+            <button
+              type="button"
+              aria-label="Close payment failure"
+              onClick={() => setPaymentError("")}
+              className="ml-auto grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-[#deded0] text-[#66736b]"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="mx-auto mt-2 grid h-16 w-16 place-items-center rounded-full bg-[#f8ded4] text-[#a83d25]">
+              <X size={28} strokeWidth={2.5} />
+            </div>
+
+            <h2
+              id="payment-failure-title"
+              className="mt-5 text-xl font-bold text-[#17211b]"
+            >
+              Payment unsuccessful
+            </h2>
+            <p
+              id="payment-failure-description"
+              className="mt-3 text-sm leading-6 text-[#66736b]"
+            >
+              {paymentError}
+            </p>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setPaymentError("")}
+                className="min-h-12 flex-1 rounded-full border border-[#d7d8ce] text-xs font-bold text-[#66736b]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => pay(true)}
+                className="min-h-12 flex-1 rounded-full bg-[#a83d25] text-xs font-bold text-white disabled:opacity-50"
+              >
+                Retry payment
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

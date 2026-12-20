@@ -85,10 +85,13 @@ export function ShopProvider({ children }) {
   const mrp = bag.reduce((sum, x) => sum + x.mrp * x.qty, 0);
   const productSavings = mrp - subtotal;
   const delivery = subtotal === 0 || subtotal >= 999 ? 0 : 49;
-  const couponDiscount = coupon
+  const activeCoupon = coupon && subtotal >= coupon.min ? coupon : null;
+  const couponDiscount = activeCoupon
     ? Math.min(
-        coupon.kind === "flat" ? coupon.value : (subtotal * coupon.value) / 100,
-        coupon.cap ?? Infinity,
+        activeCoupon.kind === "flat"
+          ? activeCoupon.value
+          : (subtotal * activeCoupon.value) / 100,
+        activeCoupon.cap ?? Infinity,
         subtotal,
       )
     : 0;
@@ -124,7 +127,7 @@ export function ShopProvider({ children }) {
   const value = {
     bag,
     setBag,
-    coupon,
+    coupon: activeCoupon,
     setCoupon,
     subtotal,
     mrp,

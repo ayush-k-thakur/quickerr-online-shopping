@@ -39,7 +39,17 @@ function StoreFlow() {
       return route === "success" && !order ? "shop" : route;
     },
   );
-  const { addItem, bag, total } = useShop();
+  const {
+    addItem,
+    bag,
+    coupon,
+    couponDiscount,
+    delivery,
+    mrp,
+    productSavings,
+    subtotal,
+    total,
+  } = useShop();
 
   const navigate = useCallback((nextScreen, replace = false) => {
     setScreen(nextScreen);
@@ -73,6 +83,15 @@ function StoreFlow() {
       method: payment.method,
       date: new Date(),
       items: bag.map((item) => ({ ...item })),
+      summary: {
+        mrp,
+        productSavings,
+        subtotal,
+        couponCode: coupon?.code,
+        couponDiscount,
+        delivery,
+        total,
+      },
     };
     setOrder(nextOrder);
     sessionStorage.setItem(
@@ -83,9 +102,9 @@ function StoreFlow() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f4ec] text-[#17211b]">
+    <div className="flex min-h-screen flex-col bg-[#f7f4ec] text-[#17211b]">
       <Header navigate={navigate} />
-      <main className="min-w-0">
+      <main className="min-w-0 flex-1">
         {screen === "shop" && <ShopScreen onAdd={addItem} />}
         {screen === "bag" && <BagScreen navigate={navigate} />}
         {screen === "wishlist" && <WishlistScreen navigate={navigate} />}
@@ -97,7 +116,7 @@ function StoreFlow() {
         )}
       </main>
       <footer className="border-t border-[#d9d6cc] px-4 py-7 text-center text-[11px] tracking-[.5px] text-[#66736b] sm:px-6">
-        Made for thoughtful everyday shopping · Quickeee
+        Made with ❤️ by Ayush
       </footer>
     </div>
   );

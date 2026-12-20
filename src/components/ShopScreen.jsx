@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Search,
   SlidersHorizontal,
   X,
@@ -15,12 +17,14 @@ import ProductCard from "./ProductCard";
 import { Eyebrow } from "./Primitives";
 
 export default function ShopScreen({ onAdd }) {
+  const pageSize = 20;
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("featured");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [sortOpen, setSortOpen] = useState(false);
   const [filterVersion, setFilterVersion] = useState(0);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setLoading(false), 500);
@@ -38,6 +42,7 @@ export default function ShopScreen({ onAdd }) {
 
   const applyFilter = (update) => {
     update();
+    setPage(1);
     setFilterVersion((v) => v + 1);
   };
 
@@ -60,6 +65,18 @@ export default function ShopScreen({ onAdd }) {
 
     return list;
   }, [category, sort, query]);
+
+  const totalPages = Math.ceil(filtered.length / pageSize);
+  const pageStart = (page - 1) * pageSize;
+  const visibleProducts = filtered.slice(pageStart, pageStart + pageSize);
+
+  const changePage = (nextPage) => {
+    setPage(nextPage);
+    setFilterVersion((v) => v + 1);
+    document
+      .getElementById("catalogue")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   if (loading) {
     return (
@@ -354,6 +371,13 @@ export default function ShopScreen({ onAdd }) {
           <p className="text-[10px] text-[#818579] sm:text-xs">
             Showing{" "}
             <span className="font-bold text-[#26362a]">
+              {filtered.length ? pageStart + 1 : 0}-{Math.min(
+                pageStart + pageSize,
+                filtered.length,
+              )}
+            </span>{" "}
+            of{" "}
+            <span className="font-bold text-[#26362a]">
               {filtered.length}
             </span>{" "}
             {filtered.length === 1 ? "discovery" : "discoveries"}
@@ -368,10 +392,10 @@ export default function ShopScreen({ onAdd }) {
 
         {filtered.length ? (
           <div
-            key={filterVersion}
+            key={`${filterVersion}-${page}`}
             className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-7 md:grid-cols-2 md:gap-x-5 md:gap-y-8 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-10"
           >
-            {filtered.map((p, i) => (
+            {visibleProducts.map((p, i) => (
               <div
                 key={p.id}
                 style={{ animationDelay: `${i * 45}ms` }}
@@ -406,11 +430,59 @@ export default function ShopScreen({ onAdd }) {
               onClick={() => {
                 setQuery("");
                 setCategory("All");
+                setPage(1);
               }}
             >
               Explore everything
             </button>
           </div>
+        )}
+
+        {totalPages > 1 && (
+          <nav
+            aria-label="Product pages"
+            className="mt-8 flex items-center justify-center gap-2 sm:mt-10"
+          >
+            <button
+              type="button"
+              aria-label="Previous product page"
+              disabled={page === 1}
+              onClick={() => changePage(page - 1)}
+              className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#dcded1] bg-white/70 text-[#20543e] transition hover:border-[#20543e] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={17} />
+            </button>
+
+            {Array.from({ length: totalPages }, (_, index) => {
+              const pageNumber = index + 1;
+              return (
+                <button
+                  key={pageNumber}
+                  type="button"
+                  aria-label={`Go to product page ${pageNumber}`}
+                  aria-current={page === pageNumber ? "page" : undefined}
+                  onClick={() => changePage(pageNumber)}
+                  className={`h-10 min-w-10 cursor-pointer rounded-full border px-3 text-xs font-bold transition ${
+                    page === pageNumber
+                      ? "border-[#20543e] bg-[#20543e] text-white"
+                      : "border-[#dcded1] bg-white/70 text-[#66736b] hover:border-[#20543e]"
+                  }`}
+                >
+                  {pageNumber}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              aria-label="Next product page"
+              disabled={page === totalPages}
+              onClick={() => changePage(page + 1)}
+              className="grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[#dcded1] bg-white/70 text-[#20543e] transition hover:border-[#20543e] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={17} />
+            </button>
+          </nav>
         )}
 
         {/* BRAND MESSAGE */}
