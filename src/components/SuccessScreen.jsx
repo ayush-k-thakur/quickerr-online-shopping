@@ -9,8 +9,8 @@ export default function SuccessScreen({ order, navigate }) {
     };
   const date = order.date;
   return (
-    <section className="mx-auto max-w-[760px] px-4 pb-[140px] text-center md:pt-20">
-      <div className="text-[28px] tracking-[16px] text-[#e86f3d]">
+    <section className="mx-auto max-w-[760px] px-4 pb-[140px] text-center md:pt-10">
+      <div className="text-[28px] tracking-[16px] text-[#e86f3d] right-[-6px] relative font-extrabold">
         ✳ <span className="text-[#1d4b36]">✦</span> ✳
       </div>
       <div className="mx-auto mb-5 mt-2 grid h-[76px] w-[76px] place-items-center rounded-full bg-[#d7ef63]">

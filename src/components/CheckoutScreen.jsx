@@ -1,6 +1,8 @@
+
 import { useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Banknote,
   Building2,
   Check,
@@ -9,9 +11,14 @@ import {
   ShieldCheck,
   Smartphone,
   Truck,
+  MapPin,
+  PackageCheck,
+  Sparkles,
 } from "lucide-react";
+
 import { useShop } from "../context/ShopContext";
 import { Button, PageHeading, PriceSummary, money } from "./Primitives";
+
 const banks = [
   "HDFC Bank",
   "ICICI Bank",
@@ -24,36 +31,78 @@ const banks = [
   "IndusInd Bank",
   "Federal Bank",
 ];
+
+const paymentMethods = [
+  { id: "upi", label: "UPI", description: "Instant payment", Icon: Smartphone },
+  { id: "card", label: "Credit / Debit", description: "Visa, Mastercard", Icon: CreditCard },
+  { id: "bank", label: "Net Banking", description: "Direct bank transfer", Icon: Building2 },
+  { id: "cod", label: "Cash on delivery", description: "Pay at your doorstep", Icon: Banknote },
+];
+
+const inputClass =
+  "mt-2 h-12 w-full rounded-xl border border-[#deded0] bg-[#fffefa] px-3.5 text-sm font-medium text-[#17211b] outline-none transition placeholder:font-normal placeholder:text-[#a3a69d] hover:border-[#b8c5aa] focus:border-[#1d4b36] focus:ring-2 focus:ring-[#1d4b36]/10";
+
+const labelClass =
+  "block text-[10px] font-extrabold tracking-[1.2px] text-[#66736b]";
+
+function SectionHeading({ number, icon: Icon, title, description }) {
+  return (
+    <div className="mb-6 flex items-start gap-3 sm:gap-4">
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8efd8] text-[#1d4b36]">
+        <Icon size={19} />
+      </div>
+
+      <div className="min-w-0">
+        <div className="mb-1 text-[9px] font-extrabold tracking-[1.5px] text-[#879184]">
+          STEP {number}
+        </div>
+        <h2 className="text-lg font-bold tracking-tight text-[#17211b] sm:text-xl">
+          {title}
+        </h2>
+        <p className="mt-1 text-xs leading-5 text-[#7d887e] sm:text-sm">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function CheckoutScreen({ navigate, onSuccess }) {
   const { bag, total } = useShop();
+
   const [deliveryDetails, setDeliveryDetails] = useState({
-      name: "",
-      address: "",
-      city: "",
-      postcode: "",
-      phone: "",
-    }),
-    [method, setMethod] = useState(""),
-    [upi, setUpi] = useState(""),
-    [bank, setBank] = useState(""),
-    [busy, setBusy] = useState(false);
+    name: "",
+    address: "",
+    city: "",
+    postcode: "",
+    phone: "",
+  });
+
+  const [method, setMethod] = useState("");
+  const [upi, setUpi] = useState("");
+  const [bank, setBank] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const [card, setCard] = useState({
     number: "",
     expiry: "",
     cvv: "",
     name: "",
   });
+
   const validCard =
     card.number.replace(/\s/g, "").length === 16 &&
     /^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry) &&
     card.cvv.length >= 3 &&
     card.name.trim().length > 1;
+
   const validDelivery =
     deliveryDetails.name.trim().length > 1 &&
     deliveryDetails.address.trim().length > 5 &&
     deliveryDetails.city.trim().length > 1 &&
     /^\d{6}$/.test(deliveryDetails.postcode) &&
     /^\d{10}$/.test(deliveryDetails.phone);
+
   const valid =
     validDelivery &&
     (method === "upi"
@@ -65,17 +114,27 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
           : method === "cod"
             ? total < 5000
             : false);
-  const updateDelivery = (field, value) =>
-    setDeliveryDetails((details) => ({ ...details, [field]: value }));
+
+  const updateDelivery = (field, value) => {
+    setDeliveryDetails((details) => ({
+      ...details,
+      [field]: value,
+    }));
+  };
+
   const pay = () => {
-    if (!valid || busy) return;
+    if (!valid || busy || !bag.length) return;
+
     setBusy(true);
+
     setTimeout(() => {
       setBusy(false);
+
       if (method === "upi" && upi.toLowerCase() === "fail@upi") {
         window.alert("Payment failed. Please check your UPI ID and retry.");
         return;
       }
+
       onSuccess({
         method:
           method === "upi"
@@ -88,104 +147,129 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
       });
     }, 1300);
   };
+
   return (
-    <>
+    <main className="mx-auto max-w-[1240px] px-4 pb-24 sm:px-6 lg:px-8">
+      {/* Header */}
       <PageHeading
         kicker="ALMOST AT YOUR DOOR"
         title="Checkout."
-        sub="Take a breath. Your details are safe in this mock checkout."
+        sub="A few details and your favourites will be on their way."
         action={
-          <button className="flex items-center gap-2 border-0 bg-transparent text-xs font-bold text-[#17211b]" onClick={() => navigate("bag")}>
-            <ArrowLeft size={16} /> Back to bag
+          <button
+            onClick={() => navigate("bag")}
+            className="flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[#deded0] bg-[#fffefa]/80 px-3 text-[11px] font-bold text-[#1d4b36] transition hover:bg-[#e9efd1] sm:px-4 sm:text-xs"
+          >
+            <ArrowLeft size={15} />
+            Back to bag
           </button>
         }
       />
-      <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-12 px-4 pb-[120px] pt-5 md:grid-cols-[1fr_365px] md:px-6">
-        <div>
-          <section className="mb-8 border border-[#d9d6cc] bg-[#fffefa] p-[18px] md:p-7">
-            <div className="mb-6 flex gap-4">
-              <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#d7ef63] text-[11px] font-extrabold">01</span>
-              <div>
-                <h2 className="text-[22px]">Where should we send it?</h2>
-                <p className="mt-1 text-xs text-[#66736b]">Your things deserve a good landing.</p>
-              </div>
-            </div>
+
+      {/* Checkout progress */}
+      <div className="mt-7 flex items-center gap-3 rounded-2xl border border-[#dce3ce] bg-gradient-to-r from-[#f0f2e5] to-[#e7eed9] p-3.5 sm:mt-9 sm:p-4">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#1d4b36] text-white">
+          <PackageCheck size={17} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-[#1d4b36] sm:text-sm">
+            You're almost there!
+          </p>
+          <p className="mt-0.5 text-[10px] text-[#778474] sm:text-xs">
+            Complete your details to place your order.
+          </p>
+        </div>
+        <Sparkles size={19} className="shrink-0 text-[#c17b49]" />
+      </div>
+
+      {/* Main grid */}
+      <div className="mt-7 grid grid-cols-1 items-start gap-7 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-9 xl:grid-cols-[minmax(0,1fr)_370px]">
+
+        {/* Left column */}
+        <div className="min-w-0 space-y-5">
+
+          {/* Delivery details */}
+          <section className="rounded-2xl border border-[#e0ddd3] bg-gradient-to-br from-[#fffefa] to-[#f9f8f1] p-4 shadow-[0_5px_24px_rgba(29,75,54,0.035)] sm:p-6 md:p-7">
+            <SectionHeading
+              number="01"
+              icon={MapPin}
+              title="Where should we send it?"
+              description="Your things deserve a good landing."
+            />
+
             <form
-              className="grid grid-cols-1 gap-4 md:grid-cols-2"
+              className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2"
               autoComplete="off"
               onSubmit={(event) => event.preventDefault()}
             >
-              <label className="text-[10px] font-extrabold tracking-[1px] text-[#66736b]">
+              <label className={labelClass}>
                 RECIPIENT NAME
                 <input
-                  className="mt-2 h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 text-[13px] font-normal normal-case tracking-normal text-[#17211b]"
+                  className={inputClass}
                   name="checkout-recipient-name"
                   autoComplete="off"
                   value={deliveryDetails.name}
-                  onChange={(event) =>
-                    updateDelivery("name", event.target.value)
-                  }
-                  placeholder="Full name"
+                  onChange={(e) => updateDelivery("name", e.target.value)}
+                  placeholder="Your full name"
                 />
               </label>
-              <label className="text-[10px] font-extrabold tracking-[1px] text-[#66736b]">
+
+              <label className={labelClass}>
                 PHONE NUMBER
                 <input
-                  className="mt-2 h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 text-[13px] font-normal normal-case tracking-normal text-[#17211b]"
+                  className={inputClass}
                   name="checkout-phone"
-                  autoComplete="off"
                   type="tel"
                   inputMode="numeric"
                   maxLength="10"
                   value={deliveryDetails.phone}
-                  onChange={(event) =>
+                  onChange={(e) =>
                     updateDelivery(
                       "phone",
-                      event.target.value.replace(/\D/g, "").slice(0, 10),
+                      e.target.value.replace(/\D/g, "").slice(0, 10)
                     )
                   }
                   placeholder="10-digit mobile number"
                 />
               </label>
-              <label className="text-[10px] font-extrabold tracking-[1px] text-[#66736b] md:col-span-2">
+
+              <label className={`${labelClass} sm:col-span-2`}>
                 STREET ADDRESS
                 <input
-                  className="mt-2 h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 text-[13px] font-normal normal-case tracking-normal text-[#17211b]"
+                  className={inputClass}
                   name="checkout-street-address"
                   autoComplete="off"
                   value={deliveryDetails.address}
-                  onChange={(event) =>
-                    updateDelivery("address", event.target.value)
-                  }
-                  placeholder="House, street and area"
+                  onChange={(e) => updateDelivery("address", e.target.value)}
+                  placeholder="House number, street and area"
                 />
               </label>
-              <label className="text-[10px] font-extrabold tracking-[1px] text-[#66736b]">
+
+              <label className={labelClass}>
                 CITY
                 <input
-                  className="mt-2 h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 text-[13px] font-normal normal-case tracking-normal text-[#17211b]"
+                  className={inputClass}
                   name="checkout-city"
                   autoComplete="off"
                   value={deliveryDetails.city}
-                  onChange={(event) =>
-                    updateDelivery("city", event.target.value)
-                  }
-                  placeholder="City"
+                  onChange={(e) => updateDelivery("city", e.target.value)}
+                  placeholder="Enter your city"
                 />
               </label>
-              <label className="text-[10px] font-extrabold tracking-[1px] text-[#66736b]">
+
+              <label className={labelClass}>
                 POSTCODE
                 <input
-                  className="mt-2 h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 text-[13px] font-normal normal-case tracking-normal text-[#17211b]"
+                  className={inputClass}
                   name="checkout-postcode"
                   autoComplete="off"
                   inputMode="numeric"
                   maxLength="6"
                   value={deliveryDetails.postcode}
-                  onChange={(event) =>
+                  onChange={(e) =>
                     updateDelivery(
                       "postcode",
-                      event.target.value.replace(/\D/g, "").slice(0, 6),
+                      e.target.value.replace(/\D/g, "").slice(0, 6)
                     )
                   }
                   placeholder="6-digit postcode"
@@ -193,86 +277,109 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
               </label>
             </form>
           </section>
-          <section className="mb-8 border border-[#d9d6cc] bg-[#fffefa] p-[18px] md:p-7">
-            <div className="mb-6 flex gap-4">
-              <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#d7ef63] text-[11px] font-extrabold">02</span>
-              <div>
-                <h2 className="text-[22px]">How would you like to pay?</h2>
-                <p className="mt-1 text-xs text-[#66736b]">
-                  All payment methods are simulated. No real details are sent.
-                </p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {[
-                ["upi", "UPI", Smartphone],
-                ["card", "Card", CreditCard],
-                ["bank", "Net banking", Building2],
-                ["cod", "Cash on delivery", Banknote],
-              ].map(([id, label, Icon]) => (
-                <button
-                  key={id}
-                  className={`group cursor-pointer relative flex min-h-[82px] flex-col items-start justify-between overflow-hidden border p-3 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_24px_rgba(29,75,54,.12)] ${
-                    method === id
-                      ? "border-[#1d4b36] bg-[#1d4b36] text-white shadow-[0_10px_24px_rgba(29,75,54,.16)]"
-                      : "border-[#d9d6cc] bg-[#fffefa] text-[#17211b] hover:border-[#1d4b36]"
-                  }`}
-                  onClick={() => setMethod(id)}
-                >
-                  <span
-                    className={`grid h-8 w-8 place-items-center rounded-full ${
-                      method === id
-                        ? "bg-[#d7ef63] text-[#17211b]"
-                        : "bg-[#e9efd1] text-[#1d4b36]"
+
+          {/* Payment methods */}
+          <section className="rounded-2xl border border-[#e0ddd3] bg-gradient-to-br from-[#fffefa] to-[#f9f8f1] p-4 shadow-[0_5px_24px_rgba(29,75,54,0.035)] sm:p-6 md:p-7">
+            <SectionHeading
+              number="02"
+              icon={CreditCard}
+              title="How would you like to pay?"
+              description="Choose your preferred payment method."
+            />
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              {paymentMethods.map(({ id, label, description, Icon }) => {
+                const selected = method === id;
+
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setMethod(id)}
+                    aria-pressed={selected}
+                    className={`group relative flex min-h-[112px] cursor-pointer flex-col items-start rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-4 ${
+                      selected
+                        ? "border-[#1d4b36] bg-[#1d4b36] text-white shadow-[0_8px_20px_rgba(29,75,54,0.13)]"
+                        : "border-[#e0ddd3] bg-[#fffefa] text-[#17211b] hover:border-[#a9bba0] hover:bg-[#f3f5eb]"
                     }`}
                   >
-                    <Icon size={16} />
-                  </span>
-                  <span className="mt-3 text-[11px] font-extrabold">
-                    {label}
-                  </span>
-                  {method === id && (
-                    <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-white/15">
-                      <Check size={12} />
+                    <span
+                      className={`grid h-9 w-9 place-items-center rounded-xl transition ${
+                        selected
+                          ? "bg-[#d7ef63] text-[#1d4b36]"
+                          : "bg-[#e9efd9] text-[#1d4b36]"
+                      }`}
+                    >
+                      <Icon size={18} />
                     </span>
-                  )}
-                </button>
-              ))}
+
+                    <span className="mt-3 text-[11px] font-bold leading-tight sm:text-xs">
+                      {label}
+                    </span>
+
+                    <span
+                      className={`mt-1 text-[9px] ${
+                        selected ? "text-white/65" : "text-[#92998e]"
+                      }`}
+                    >
+                      {description}
+                    </span>
+
+                    {selected && (
+                      <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-white/15">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
+
+            {/* UPI */}
             {method === "upi" && (
-              <div className="mt-5 rounded-[14px] border border-[#d9d6cc] bg-[#f4f1e9] p-5">
-                <label
-                  className="mb-2 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]"
-                  htmlFor="upi-id"
-                >
+              <div className="mt-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:p-5">
+                <label className={labelClass} htmlFor="upi-id">
                   ENTER YOUR UPI ID
                 </label>
+
                 <input
                   id="upi-id"
-                  className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                  className={inputClass}
                   autoComplete="off"
                   value={upi}
                   onChange={(e) => setUpi(e.target.value)}
                   placeholder="name@bank"
                 />
+
                 {upi && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi) && (
-                  <small className="mt-1.5 block text-[10px] text-[#b6432d]">
+                  <small className="mt-2 block text-[10px] text-[#b6432d]">
                     Enter a valid UPI ID, like name@okaxis.
                   </small>
                 )}
-                <small className="mt-2 block text-[10px] text-[#66736b]">
-                  Try fail@upi to preview the retry state.
-                </small>
+
+                <p className="mt-2 text-[10px] text-[#7c8877]">
+                  Demo only. Try fail@upi to preview the retry state.
+                </p>
               </div>
             )}
+
+            {/* Card */}
             {method === "card" && (
-              <div className="mt-5 rounded-[14px] border border-[#d9d6cc] bg-[#f4f1e9] p-5">
-                <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]" htmlFor="card-number">CARD NUMBER</label>
+              <div className="mt-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:p-5">
+                <div className="mb-5 flex items-center justify-between">
+                  <span className={labelClass}>CARD INFORMATION</span>
+                  <CreditCard size={19} className="text-[#1d4b36]" />
+                </div>
+
+                <label className={labelClass} htmlFor="card-number">
+                  CARD NUMBER
+                </label>
+
                 <input
                   id="card-number"
-                  className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                  className={inputClass}
                   inputMode="numeric"
-                  placeholder="1234  5678  9012  3456"
+                  placeholder="1234 5678 9012 3456"
                   value={card.number}
                   onChange={(e) =>
                     setCard({
@@ -285,12 +392,15 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                     })
                   }
                 />
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]" htmlFor="expiry">EXPIRY · MM/YY</label>
+                    <label className={labelClass} htmlFor="expiry">
+                      EXPIRY DATE
+                    </label>
                     <input
                       id="expiry"
-                      className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                      className={inputClass}
                       placeholder="MM/YY"
                       value={card.expiry}
                       onChange={(e) =>
@@ -304,12 +414,16 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                       }
                     />
                   </div>
+
                   <div>
-                    <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]" htmlFor="cvv">CVV</label>
+                    <label className={labelClass} htmlFor="cvv">
+                      CVV
+                    </label>
                     <input
                       id="cvv"
-                      className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                      className={inputClass}
                       type="password"
+                      inputMode="numeric"
                       maxLength="4"
                       placeholder="•••"
                       value={card.cvv}
@@ -322,59 +436,88 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
                     />
                   </div>
                 </div>
-                <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]" htmlFor="card-name">NAME ON CARD</label>
+
+                <label className={`${labelClass} mt-4 block`} htmlFor="card-name">
+                  NAME ON CARD
+                </label>
                 <input
                   id="card-name"
-                  className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                  className={inputClass}
                   placeholder="As printed on card"
                   value={card.name}
-                  onChange={(e) => setCard({ ...card, name: e.target.value })}
+                  onChange={(e) =>
+                    setCard({ ...card, name: e.target.value })
+                  }
                 />
-                <small className="mt-2 block text-[10px] text-[#66736b]">
-                  Demo only. Please don’t enter real card details.
-                </small>
+
+                <p className="mt-3 text-[10px] text-[#7c8877]">
+                  Demo only. Please don't enter real card details.
+                </p>
               </div>
             )}
+
+            {/* Net banking */}
             {method === "bank" && (
-              <div className="mt-5 rounded-[14px] border border-[#d9d6cc] bg-[#f4f1e9] p-5">
-                <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]">SELECT YOUR BANK</label>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+              <div className="mt-5 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:p-5">
+                <label className={labelClass}>SELECT YOUR BANK</label>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {banks.slice(0, 6).map((b) => (
                     <button
                       key={b}
-                      className={`min-h-[48px] border bg-[#fffefa] text-[11px] transition-all hover:border-[#1d4b36] ${bank === b ? "border-2 border-[#1d4b36] shadow-[0_6px_18px_rgba(29,75,54,.10)]" : "border-[#d9d6cc]"}`}
+                      type="button"
                       onClick={() => setBank(b)}
+                      className={`min-h-11 rounded-lg border px-2 text-[10px] font-semibold transition sm:text-xs ${
+                        bank === b
+                          ? "border-[#1d4b36] bg-[#1d4b36] text-white"
+                          : "border-[#e0ddd3] bg-[#fffefa] text-[#465449] hover:border-[#1d4b36]"
+                      }`}
                     >
                       {b}
                     </button>
                   ))}
                 </div>
-                <label className="mb-2 mt-4 block text-[9px] font-extrabold tracking-[1px] text-[#66736b]" htmlFor="bank-select">OR CHOOSE ANOTHER</label>
+
+                <label
+                  className={`${labelClass} mt-5 block`}
+                  htmlFor="bank-select"
+                >
+                  OR CHOOSE ANOTHER BANK
+                </label>
+
                 <select
                   id="bank-select"
-                  className="h-[43px] w-full border border-[#d9d6cc] bg-[#fffefa] px-3 outline-none focus:border-[#1d4b36]"
+                  className={inputClass}
                   value={bank}
                   onChange={(e) => setBank(e.target.value)}
                 >
-                  <option value="" disabled>
-                    Select a bank
-                  </option>
+                  <option value="">Select a bank</option>
                   {banks.map((b) => (
-                    <option key={b}>{b}</option>
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
                   ))}
                 </select>
               </div>
             )}
+
+            {/* COD */}
             {method === "cod" && (
-              <div className="mt-5 flex gap-4 rounded-[14px] border border-[#d9d6cc] bg-[#f4f1e9] p-5">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#d7ef63] text-[#1d4b36]">
-                  <Truck size={20} />
+              <div className="mt-5 flex gap-3 rounded-xl border border-[#dce3ce] bg-[#f2f4e9] p-4 sm:gap-4 sm:p-5">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#d7ef63] text-[#1d4b36]">
+                  <Truck size={19} />
                 </span>
+
                 <div>
-                  <b>Pay when it arrives</b>
-                  <p>Cash on delivery is available on orders below ₹5,000.</p>
+                  <b className="text-sm text-[#1d4b36]">
+                    Pay when it arrives
+                  </b>
+                  <p className="mt-1 text-xs leading-5 text-[#778474]">
+                    Pay in cash when your order reaches your doorstep.
+                  </p>
+
                   {total >= 5000 && (
-                    <small className="mt-1.5 block text-[10px] text-[#b6432d]">
+                    <small className="mt-2 block text-[10px] text-[#b6432d]">
                       Your order is above the COD limit. Choose another payment
                       method.
                     </small>
@@ -384,40 +527,104 @@ export default function CheckoutScreen({ navigate, onSuccess }) {
             )}
           </section>
         </div>
-        <aside className="md:sticky md:top-[110px]">
-          <PriceSummary compact />
-          <div className="mt-3 grid gap-2 border border-[#d9d6cc] bg-[#fffefa] p-4">
-            {bag.map((x) => (
-              <div className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-2" key={x.id + x.variant}>
-                <img className="h-[55px] w-12 object-cover" src={x.image} alt="" />
-                <span className="text-[11px] font-bold">
-                  {x.name}
-                  <small className="mt-1 block text-[#66736b] font-normal">
-                    {x.variant} · Qty {x.qty}
-                  </small>
+
+        {/* Right column: order summary */}
+        <aside className="min-w-0 lg:sticky lg:top-24">
+          <div className="overflow-hidden rounded-2xl border border-[#deded0] bg-gradient-to-br from-[#fffefa] to-[#f3f3e9] p-4 shadow-[0_8px_30px_rgba(29,75,54,0.05)] sm:p-5">
+            <div className="mb-5 flex items-center justify-between border-b border-[#e5e2d8] pb-4">
+              <div>
+                <span className="text-[9px] font-extrabold tracking-[1.5px] text-[#899188]">
+                  THE GOOD CHOICES
                 </span>
-                <b>{money(x.price * x.qty)}</b>
+                <h2 className="mt-1 text-xl font-bold tracking-tight text-[#17211b]">
+                  Your order
+                </h2>
               </div>
-            ))}
+
+              <div className="grid h-10 w-10 place-items-center rounded-full bg-[#e9efd1] text-[#1d4b36]">
+                <PackageCheck size={19} />
+              </div>
+            </div>
+
+            <PriceSummary compact />
+
+            <div className="my-5 border-t border-[#e5e2d8] pt-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-[10px] font-extrabold tracking-[1px] text-[#66736b]">
+                  YOUR ITEMS
+                </span>
+                <span className="text-[10px] text-[#92998e]">
+                  {bag.reduce((sum, item) => sum + item.qty, 0)} items
+                </span>
+              </div>
+
+              <div className="max-h-[280px] space-y-3 overflow-y-auto pr-1">
+                {bag.map((item) => (
+                  <div
+                    className="flex items-center gap-3"
+                    key={item.id + item.variant}
+                  >
+                    <div className="relative h-[58px] w-[48px] shrink-0 overflow-hidden rounded-lg bg-[#eeece3]">
+                      <img
+                        className="h-full w-full object-cover"
+                        src={item.image}
+                        alt={item.name}
+                      />
+                      <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#1d4b36] px-1 text-[9px] font-bold text-white">
+                        {item.qty}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-[#17211b]">
+                        {item.name}
+                      </p>
+                      <p className="mt-1 truncate text-[10px] text-[#899188]">
+                        {item.variant}
+                      </p>
+                    </div>
+
+                    <b className="shrink-0 text-xs text-[#1d4b36]">
+                      {money(item.price * item.qty)}
+                    </b>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <Button
+              className="mt-2 w-full cursor-pointer"
+              disabled={!valid || busy || !bag.length}
+              onClick={pay}
+            >
+              {busy ? (
+                "Securing your order…"
+              ) : (
+                <>
+                  Pay {money(total)} securely
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </Button>
+
+            {!valid && (
+              <p className="mt-3 text-center text-[10px] leading-5 text-[#899188]">
+                Complete your delivery and payment details to continue.
+              </p>
+            )}
+
+            <div className="mt-4 flex items-center justify-center gap-2 border-t border-[#e5e2d8] pt-4 text-[10px] text-[#7c8877]">
+              <ShieldCheck size={15} className="text-[#1d4b36]" />
+              Secure checkout experience
+            </div>
           </div>
-          <Button
-            className="mt-[18px] w-full cursor-pointer"
-            disabled={!valid || busy || !bag.length}
-            onClick={pay}
-          >
-            {busy ? "Securing your order…" : `Pay ${money(total)} securely`}{" "}
-            <LockKeyhole size={15} />
-          </Button>
-          {!valid && (
-            <small className="mt-2 block text-center text-[10px] text-[#66736b]">
-              Complete the payment details above to continue.
-            </small>
-          )}
-          <div className="mt-[18px] flex items-center justify-center gap-1.5 text-[10px] text-[#66736b]">
-            <ShieldCheck size={15} /> Encrypted, secure checkout
+
+          <div className="mt-4 flex items-center justify-center gap-2 text-[10px] text-[#899188]">
+            <LockKeyhole size={13} />
+            Your checkout details stay private.
           </div>
         </aside>
       </div>
-    </>
+    </main>
   );
 }

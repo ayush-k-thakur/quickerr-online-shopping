@@ -11,7 +11,7 @@ export function Eyebrow({ children }) {
 }
 export function PageHeading({ kicker, title, action }) {
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 pt-[10px] md:pt-[30px] ">
+    <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 pt-[10px] md:pt-[30px] ">
       {action}
       <div>
         <Eyebrow>{kicker}</Eyebrow>
